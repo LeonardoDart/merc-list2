@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Merc List · Sua lista de compras com total automático</title>
+<meta name="description" content="Merc List: monte sua lista de compras com alimento, quantidade e preço unitário, veja o total na hora, salve e compare listas.">
+<style>
+/*
+  MODELO DE DADOS (salvo no localStorage deste navegador)
+  Lista { id, nome, data (ISO), itens: Item[] }
+  Item  { id, alimento, quantidade, unidade, precoUnitario }
+  Chaves: "merclist_listas" (listas salvas) e "merclist_rascunho" (lista em edição)
+*/
+:root{
+  --verde:#16a34a; --verde-esc:#15803d; --verde-claro:#dcfce7; --verde-bg:#f0fdf4;
+  --branco:#ffffff;
+  --cinza-900:#1f2937; --cinza-700:#374151; --cinza-500:#6b7280; --cinza-300:#d1d5db; --cinza-100:#f3f4f6;
+  --erro:#b91c1c;
+  --raio:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--cinza-100);color:var(--cinza-900);line-height:1.45}
+button,input,select{font:inherit}
+.wrap{max-width:980px;margin:0 auto;padding:0 16px}
+header{background:var(--branco);border-bottom:1px solid var(--cinza-300);position:sticky;top:0;z-index:10}
+.topo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+.marca{display:flex;align-items:center;gap:10px}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--verde);display:grid;place-items:center;color:#fff;font-size:22px}
+.marca h1{font-size:1.25rem;margin:0;letter-spacing:-.02em}
+.selo{display:inline-block;font-size:.72rem;font-weight:600;color:var(--verde-esc);background:var(--verde-claro);padding:2px 8px;border-radius:99px;margin-top:2px}
+.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer;transition:background .15s,transform .05s;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn:active{transform:translateY(1px)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,.aba:focus-visible{outline:3px solid #86efac;outline-offset:2px}
+.btn-verde{background:var(--verde);color:#fff}.btn-verde:hover{background:var(--verde-esc)}
+.btn-borda{background:var(--branco);color:var(--cinza-700);border:1px solid var(--cinza-300)}.btn-borda:hover{background:var(--cinza-100)}
+.btn-perigo{background:var(--branco);color:var(--erro);border:1px solid #fecaca}.btn-perigo:hover{background:#fef2f2}
+.btn-sm{padding:7px 11px;font-size:.85rem;border-radius:8px}
+.hero{padding:22px 0 6px}
+.hero h2{margin:0 0 4px;font-size:1.45rem;letter-spacing:-.02em}
+.hero p{margin:0;color:var(--cinza-500)}
+.abas{display:flex;gap:6px;background:var(--branco);padding:5px;border-radius:12px;border:1px solid var(--cinza-300);margin:16px 0}
+.aba{flex:1;border:0;background:transparent;padding:10px 6px;border-radius:9px;font-weight:600;color:var(--cinza-500);cursor:pointer}
+.aba[aria-selected="true"]{background:var(--verde);color:#fff}
+.aba .cont{font-size:.75rem;opacity:.85}
+.card{background:var(--branco);border:1px solid var(--cinza-300);border-radius:var(--raio);padding:16px;margin-bottom:14px}
+.card h3{margin:0 0 12px;font-size:1.05rem}
+label{display:block;font-size:.82rem;font-weight:600;color:var(--cinza-700);margin-bottom:4px}
+input,select{width:100%;padding:11px 12px;border:1px solid var(--cinza-300);border-radius:10px;background:#fff;color:var(--cinza-900)}
+input.invalido{border-color:var(--erro);background:#fef2f2}
+.form{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+.form .f-alimento{grid-column:1/-1}
+.form .f-acoes{grid-column:1/-1;display:flex;gap:8px}
+.form .f-acoes .btn{flex:1}
+.qtd-uni{display:flex;gap:6px}.qtd-uni select{width:82px;flex:none}
+.msg-erro{color:var(--erro);font-size:.85rem;margin-top:8px;min-height:1.2em}
+.nome-lista{display:flex;gap:8px;align-items:end;margin-bottom:12px}
+.nome-lista div{flex:1}
+.itens{list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px 0;border-top:1px solid var(--cinza-100)}
+.item:first-child{border-top:0}
+.item .nome{font-weight:600;word-break:break-word}
+.item .det{color:var(--cinza-500);font-size:.88rem}
+.item .sub{font-weight:700;text-align:right;white-space:nowrap}
+.item .acoes{grid-column:1/-1;display:flex;gap:6px}
+.item.editando{background:var(--verde-bg);border-radius:10px;padding:12px 8px}
+.vazio{text-align:center;color:var(--cinza-500);padding:22px 8px}
+.vazio .ico{font-size:2rem}
+.total-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--verde);color:#fff;border-radius:var(--raio);padding:14px 16px;margin-bottom:10px}
+.total-bar small{opacity:.9;display:block;font-size:.8rem}
+.total-bar strong{font-size:1.6rem;letter-spacing:-.02em}
+.barra-acoes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.barra-acoes .btn-verde{grid-column:1/-1}
+.listas{display:grid;gap:10px}
+.lista-card{border:1px solid var(--cinza-300);border-radius:12px;padding:14px;background:#fff}
+.lista-card .l-topo{display:flex;justify-content:space-between;gap:10px;align-items:start}
+.lista-card .l-nome{font-weight:700;word-break:break-word}
+.lista-card .l-meta{color:var(--cinza-500);font-size:.85rem}
+.lista-card .l-total{font-weight:800;color:var(--verde-esc);white-space:nowrap;font-size:1.1rem}
+.lista-card .acoes{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.resumo-geral{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:var(--cinza-100);border-radius:10px;padding:10px}
+.kpi small{display:block;color:var(--cinza-500);font-size:.75rem}
+.kpi b{font-size:1.05rem}
+.seletores{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lado{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.lado .lc{border:2px solid var(--cinza-300);border-radius:12px;padding:12px;position:relative}
+.lado .lc.barata{border-color:var(--verde);background:var(--verde-bg)}
+.lado .tag{position:absolute;top:-11px;left:10px;background:var(--verde);color:#fff;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:99px}
+.lado .lc .n{font-weight:700;word-break:break-word}
+.lado .lc .t{font-size:1.35rem;font-weight:800;margin:4px 0}
+.lado .lc .m{color:var(--cinza-500);font-size:.85rem}
+.diff{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:6px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--cinza-100);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--cinza-500);font-weight:600;font-size:.78rem}
+.mais-barato{color:var(--verde-esc);font-weight:700}
+.tabela-scroll{overflow-x:auto}
+.oculto{display:none!important}
+dialog{border:0;border-radius:18px;padding:0;max-width:440px;width:calc(100% - 32px);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(17,24,39,.5)}
+.dlg{padding:20px}
+.dlg h3{margin:0 0 4px}
+.dlg .dl-total{background:var(--verde);color:#fff;border-radius:12px;padding:14px;text-align:center;margin:14px 0}
+.dlg .dl-total strong{font-size:2rem;display:block}
+.dlg ul{margin:0;padding:0;list-style:none;max-height:220px;overflow:auto;font-size:.9rem}
+.dlg li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px dashed var(--cinza-300)}
+.dlg .bt{display:grid;gap:8px;margin-top:14px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(120px);background:var(--cinza-900);color:#fff;padding:11px 18px;border-radius:10px;font-size:.9rem;transition:transform .25s;z-index:50;max-width:calc(100% - 32px);text-align:center}
+.toast{opacity:0;visibility:hidden}
+.toast.on{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible}
+footer{text-align:center;color:var(--cinza-500);font-size:.85rem;padding:24px 0 34px}
+@media (min-width:760px){
+  .form{grid-template-columns:1fr 1fr auto}
+  .form .f-acoes{grid-column:auto;align-items:end}
+  .grid-app{display:grid;grid-template-columns:1.5fr 1fr;gap:14px;align-items:start}
+  .lateral{position:sticky;top:84px}
+  .listas{grid-template-columns:1fr 1fr}
+  .item{grid-template-columns:1fr auto auto}
+  .item .acoes{grid-column:auto}
+}
+@media (max-width:420px){
+  .resumo-geral,.diff{grid-template-columns:1fr 1fr}
+  .resumo-geral .kpi:last-child,.diff .kpi:last-child{grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap topo">
+    <div class="marca">
+      <div class="logo" aria-hidden="true">🛒</div>
+      <div>
+        <h1>Merc List</h1>
+        <span class="selo">Nutrição</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <h2>Monte sua lista e saiba quanto vai gastar</h2>
+    <p>Adicione o alimento, a quantidade e o preço unitário. O total é calculado na hora.</p>
+  </section>
+
+  <nav class="abas" role="tablist" aria-label="Seções do app">
+    <button class="aba" role="tab" aria-selected="true" data-aba="lista">🧾 Lista</button>
+    <button class="aba" role="tab" aria-selected="false" data-aba="salvas">📁 Minhas listas <span class="cont" id="contSalvas"></span></button>
+    <button class="aba" role="tab" aria-selected="false" data-aba="comparar">⚖️ Comparar</button>
+  </nav>
+
+  <!-- ABA LISTA -->
+  <section id="aba-lista">
+    <div class="grid-app">
+      <div>
+        <div class="card">
+          <h3 id="tituloForm">Adicionar item</h3>
+          <form id="formItem" class="form" novalidate>
+            <div class="f-alimento">
+              <label for="inAlimento">Alimento</label>
+              <input id="inAlimento" type="text" placeholder="Ex.: Arroz 5 kg" maxlength="60" autocomplete="off">
+            </div>
+            <div>
+              <label for="inQtd">Quantidade</label>
+              <div class="qtd-uni">
+                <input id="inQtd" type="text" inputmode="decimal" placeholder="1">
+                <select id="inUni" aria-label="Unidade">
+                  <option value="un">un</option><option value="kg">kg</option><option value="g">g</option>
+                  <option value="L">L</option><option value="pct">pct</option><option value="cx">cx</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label for="inPreco">Preço unitário (R$)</label>
+              <input id="inPreco" type="text" inputmode="decimal" placeholder="0,00">
+            </div>
+            <div class="f-acoes">
+              <button type="submit" class="btn btn-verde" id="btnAdd">+ Adicionar</button>
+              <button type="button" class="btn btn-borda oculto" id="btnCancelEdit">Cancelar</button>
+            </div>
+          </form>
+          <div class="msg-erro" id="msgErro" role="alert" aria-live="polite"></div>
+        </div>
+
+        <div class="card">
+          <div class="nome-lista">
+            <div>
+              <label for="inNomeLista">Nome da lista</label>
+              <input id="inNomeLista" type="text" maxlength="50" placeholder="Ex.: Compra do mês">
+            </div>
+          </div>
+          <ul class="itens" id="listaItens"></ul>
+          <div class="vazio" id="vazioItens">
+            <div class="ico">🥕</div>
+            <p>Sua lista está vazia.<br>Adicione o primeiro item acima.</p>
+          </div>
+        </div>
+      </div>
+
+      <aside class="lateral">
+        <div class="total-bar">
+          <div><small>Total da compra</small><span id="qtdItens">0 itens</span></div>
+          <strong id="totalAtual">R$ 0,00</strong>
+        </div>
+        <div class="card">
+          <div class="barra-acoes">
+            <button class="btn btn-verde" id="btnFinalizar">✅ Finalizar lista</button>
+            <button class="btn btn-borda" id="btnSalvar">💾 Salvar</button>
+            <button class="btn btn-borda" id="btnNova">🆕 Nova lista</button>
+          </div>
+          <p class="det" id="statusLista" style="color:var(--cinza-500);font-size:.82rem;margin:10px 0 0">Lista ainda não salva.</p>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ABA MINHAS LISTAS -->
+  <section id="aba-salvas" class="oculto">
+    <div class="card">
+      <h3>Minhas listas</h3>
+      <div class="resumo-geral" id="resumoGeral"></div>
+      <div class="listas" id="gridListas"></div>
+      <div class="vazio oculto" id="vazioListas">
+        <div class="ico">📁</div>
+        <p>Nenhuma lista salva ainda.<br>Monte uma lista e toque em “Salvar”.</p>
+      </div>
+      <p style="color:var(--cinza-500);font-size:.8rem;margin:12px 0 0">As listas ficam salvas neste navegador/aparelho.</p>
+    </div>
+  </section>
+
+  <!-- ABA COMPARAR -->
+  <section id="aba-comparar" class="oculto">
+    <div class="card">
+      <h3>Comparar listas</h3>
+      <div id="compAviso" class="vazio oculto">
+        <div class="ico">⚖️</div>
+        <p>Salve pelo menos duas listas para comparar.</p>
+      </div>
+      <div id="compArea">
+        <div class="seletores">
+          <div><label for="selA">Lista A</label><select id="selA"></select></div>
+          <div><label for="selB">Lista B</label><select id="selB"></select></div>
+        </div>
+        <div id="compResultado"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Merc List · Nutrição</p>
+</footer>
+
+<dialog id="dlgFinal">
+  <div class="dlg">
+    <h3>Lista finalizada 🎉</h3>
+    <p style="margin:0;color:var(--cinza-500)" id="dlNome"></p>
+    <div class="dl-total"><span id="dlQtd"></span><strong id="dlTotal"></strong></div>
+    <ul id="dlItens"></ul>
+    <div class="bt">
+      <button class="btn btn-verde" id="dlSalvar">💾 Salvar esta lista</button>
+      <button class="btn btn-borda" id="dlCopiar">📋 Copiar lista</button>
+      <button class="btn btn-borda" id="dlFechar">Voltar e editar</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ===== CONFIG: troque aqui os dados do negócio ===== */
+const CONFIG = {
+  nome: "Merc List",
+  categoria: "Nutrição"
+};
+
+const K_LISTAS = "merclist_listas";
+const K_RASCUNHO = "merclist_rascunho";
+const brl = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
+const fmt = v => brl.format(v || 0);
+const fmtNum = v => Number(v).toLocaleString("pt-BR",{maximumFractionDigits:3});
+const $ = id => document.getElementById(id);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* aceita "5,50", "5.50", "1.234,56", "R$ 5,50" */
+function parseNum(txt){
+  let s = String(txt).replace(/R\$|\s/g,"");
+  if(!s) return NaN;
+  if(s.includes(",") && s.includes(".")) s = s.replace(/\./g,"").replace(",",".");
+  else s = s.replace(",",".");
+  if(!/^-?\d*\.?\d+$/.test(s)) return NaN;
+  return Number(s);
+}
+const subtotal = it => Math.round(it.quantidade * it.precoUnitario * 100) / 100;
+const totalDe = lista => Math.round(lista.itens.reduce((a,it)=>a+subtotal(it),0) * 100) / 100;
+const dataBR = iso => new Date(iso).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric"});
+const plural = (n,s,p) => n + " " + (n===1?s:p);
+
+/* ===== estado ===== */
+function lerJSON(k, padrao){ try{ return JSON.parse(localStorage.getItem(k)) ?? padrao; }catch(e){ return padrao; } }
+function gravar(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ toast("Não foi possível salvar neste navegador."); return false; } }
+
+let listas = lerJSON(K_LISTAS, []);
+let atual = lerJSON(K_RASCUNHO, null) || novaLista();
+let editandoId = null;
+
+function novaLista(){ return { id:null, nome:"", data:new Date().toISOString(), itens:[] }; }
+function salvarRascunho(){ gravar(K_RASCUNHO, atual); }
+
+
+/* ===== abas ===== */
+document.querySelectorAll(".aba").forEach(b => b.addEventListener("click", () => mostrarAba(b.dataset.aba)));
+function mostrarAba(nome){
+  document.querySelectorAll(".aba").forEach(b => b.setAttribute("aria-selected", b.dataset.aba===nome));
+  ["lista","salvas","comparar"].forEach(n => $("aba-"+n).classList.toggle("oculto", n!==nome));
+  if(nome==="salvas") renderSalvas();
+  if(nome==="comparar") renderComparar();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+/* ===== formulário ===== */
+const inA=$("inAlimento"), inQ=$("inQtd"), inP=$("inPreco"), inU=$("inUni");
+[inA,inQ,inP].forEach(el => el.addEventListener("input", () => { el.classList.remove("invalido"); $("msgErro").textContent=""; }));
+
+$("formItem").addEventListener("submit", e => {
+  e.preventDefault();
+  const alimento = inA.value.trim();
+  const qtd = parseNum(inQ.value === "" ? "1" : inQ.value);
+  const preco = parseNum(inP.value);
+  const erros = [];
+  if(!alimento){ erros.push("Informe o alimento."); inA.classList.add("invalido"); }
+  if(!(qtd > 0)){ erros.push("Quantidade deve ser um número maior que 0."); inQ.classList.add("invalido"); }
+  if(!(preco >= 0)){ erros.push("Preço unitário deve ser um valor em R$ igual ou maior que 0 (ex.: 5,50)."); inP.classList.add("invalido"); }
+  if(erros.length){ $("msgErro").textContent = erros.join(" "); return; }
+
+  if(editandoId){
+    const it = atual.itens.find(i => i.id===editandoId);
+    Object.assign(it, {alimento, quantidade:qtd, unidade:inU.value, precoUnitario:Math.round(preco*100)/100});
+    toast("Item atualizado");
+    sairEdicao();
+  } else {
+    atual.itens.push({ id:uid(), alimento, quantidade:qtd, unidade:inU.value, precoUnitario:Math.round(preco*100)/100 });
+    limparForm();
+  }
+  salvarRascunho(); renderLista();
+  inA.focus();
+});
+
+function limparForm(){ inA.value=""; inQ.value=""; inP.value=""; inU.value="un"; }
+function entrarEdicao(id){
+  const it = atual.itens.find(i => i.id===id); if(!it) return;
+  editandoId = id;
+  inA.value = it.alimento;
+  inQ.value = String(it.quantidade).replace(".",",");
+  inP.value = it.precoUnitario.toFixed(2).replace(".",",");
+  inU.value = it.unidade || "un";
+  $("tituloForm").textContent = "Editar item";
+  $("btnAdd").textContent = "Salvar alteração";
+  $("btnCancelEdit").classList.remove("oculto");
+  renderLista();
+  $("formItem").scrollIntoView({behavior:"smooth",block:"center"});
+  inA.focus();
+}
+function sairEdicao(){
+  editandoId = null; limparForm();
+  $("tituloForm").textContent = "Adicionar item";
+  $("btnAdd").textContent = "+ Adicionar";
+  $("btnCancelEdit").classList.add("oculto");
+  $("msgErro").textContent = "";
+  [inA,inQ,inP].forEach(el=>el.classList.remove("invalido"));
+  renderLista();
+}
+$("btnCancelEdit").addEventListener("click", sairEdicao);
+
+$("inNomeLista").addEventListener("input", e => { atual.nome = e.target.value; salvarRascunho(); });
+
+/* ===== render da lista atual ===== */
+function renderLista(){
+  $("inNomeLista").value = atual.nome || "";
+  const ul = $("listaItens");
+  ul.innerHTML = atual.itens.map(it => `
+    <li class="item ${it.id===editandoId?"editando":""}">
+      <div>
+        <div class="nome">${esc(it.alimento)}</div>
+        <div class="det">${fmtNum(it.quantidade)} ${esc(it.unidade||"un")} × ${fmt(it.precoUnitario)}</div>
+      </div>
+      <div class="sub">${fmt(subtotal(it))}</div>
+      <div class="acoes">
+        <button class="btn btn-sm btn-borda" data-editar="${it.id}" aria-label="Editar ${esc(it.alimento)}">✏️ Editar</button>
+        <button class="btn btn-sm btn-perigo" data-remover="${it.id}" aria-label="Remover ${esc(it.alimento)}">🗑️</button>
+      </div>
+    </li>`).join("");
+  $("vazioItens").classList.toggle("oculto", atual.itens.length>0);
+  $("totalAtual").textContent = fmt(totalDe(atual));
+  $("qtdItens").textContent = plural(atual.itens.length,"item","itens");
+  $("statusLista").textContent = atual.id ? `Editando lista salva “${atual.nome||"Sem nome"}”. Toque em Salvar para atualizar.` : "Lista ainda não salva.";
+}
+$("listaItens").addEventListener("click", e => {
+  const ed = e.target.closest("[data-editar]"), rm = e.target.closest("[data-remover]");
+  if(ed) entrarEdicao(ed.dataset.editar);
+  if(rm){
+    const id = rm.dataset.remover;
+    atual.itens = atual.itens.filter(i => i.id!==id);
+    if(editandoId===id) sairEdicao();
+    salvarRascunho(); renderLista(); toast("Item removido");
+  }
+});
+
+/* ===== salvar / nova / finalizar ===== */
+function salvarAtual(){
+  if(!atual.itens.length){ toast("Adicione pelo menos um item antes de salvar."); return false; }
+  if(!atual.nome.trim()){
+    atual.nome = "Lista de " + new Date().toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
+  }
+  atual.data = new Date().toISOString();
+  const copia = JSON.parse(JSON.stringify(atual));
+  if(atual.id && listas.some(l => l.id===atual.id)){
+    listas = listas.map(l => l.id===atual.id ? copia : l);
+    toast("Lista atualizada ✔");
+  } else {
+    atual.id = uid(); copia.id = atual.id;
+    listas.unshift(copia);
+    toast("Lista salva em Minhas listas ✔");
+  }
+  gravar(K_LISTAS, listas); salvarRascunho(); renderLista(); atualizarContador();
+  return true;
+}
+$("btnSalvar").addEventListener("click", salvarAtual);
+$("btnNova").addEventListener("click", () => {
+  if(atual.itens.length && !confirm("Começar uma nova lista? Itens não salvos desta lista serão descartados.")) return;
+  atual = novaLista(); sairEdicao(); salvarRascunho(); renderLista(); inA.focus();
+});
+
+$("btnFinalizar").addEventListener("click", () => {
+  if(!atual.itens.length){ toast("Sua lista está vazia."); return; }
+  $("dlNome").textContent = atual.nome || "Lista sem nome";
+  $("dlQtd").textContent = plural(atual.itens.length,"item","itens") + " · total da compra";
+  $("dlTotal").textContent = fmt(totalDe(atual));
+  $("dlItens").innerHTML = atual.itens.map(it => `<li><span>${fmtNum(it.quantidade)} ${esc(it.unidade||"un")} ${esc(it.alimento)}</span><b>${fmt(subtotal(it))}</b></li>`).join("");
+  textoLista = `🛒 ${atual.nome || "Minha lista"} (Merc List)\n` +
+    atual.itens.map(it => `• ${fmtNum(it.quantidade)} ${it.unidade||"un"} ${it.alimento} × ${fmt(it.precoUnitario)} = ${fmt(subtotal(it))}`).join("\n") +
+    `\n\nTotal: ${fmt(totalDe(atual))}`;
+  $("dlgFinal").showModal();
+});
+let textoLista = "";
+$("dlCopiar").addEventListener("click", async () => {
+  try{ await navigator.clipboard.writeText(textoLista); toast("Lista copiada ✔"); }
+  catch(e){
+    const t = document.createElement("textarea"); t.value = textoLista; document.body.appendChild(t); t.select();
+    try{ document.execCommand("copy"); toast("Lista copiada ✔"); }catch(_){ toast("Não foi possível copiar neste navegador."); }
+    t.remove();
+  }
+});
+$("dlFechar").addEventListener("click", () => $("dlgFinal").close());
+$("dlSalvar").addEventListener("click", () => { if(salvarAtual()) $("dlgFinal").close(); });
+
+/* ===== minhas listas ===== */
+function atualizarContador(){ $("contSalvas").textContent = listas.length ? `(${listas.length})` : ""; }
+function renderSalvas(){
+  const vazio = !listas.length;
+  $("vazioListas").classList.toggle("oculto", !vazio);
+  $("resumoGeral").classList.toggle("oculto", vazio);
+  if(!vazio){
+    const totais = listas.map(totalDe);
+    const media = totais.reduce((a,b)=>a+b,0)/totais.length;
+    $("resumoGeral").innerHTML = `
+      <div class="kpi"><small>Listas salvas</small><b>${listas.length}</b></div>
+      <div class="kpi"><small>Média por compra</small><b>${fmt(media)}</b></div>
+      <div class="kpi"><small>Mais barata</small><b>${fmt(Math.min(...totais))}</b></div>`;
+  }
+  $("gridListas").innerHTML = listas.map(l => `
+    <div class="lista-card">
+      <div class="l-topo">
+        <div><div class="l-nome">${esc(l.nome||"Sem nome")}</div>
+        <div class="l-meta">${dataBR(l.data)} · ${plural(l.itens.length,"item","itens")}</div></div>
+        <div class="l-total">${fmt(totalDe(l))}</div>
+      </div>
+      <div class="acoes">
+        <button class="btn btn-sm btn-verde" data-abrir="${l.id}">Abrir</button>
+        <button class="btn btn-sm btn-borda" data-duplicar="${l.id}">Duplicar</button>
+        <button class="btn btn-sm btn-perigo" data-excluir="${l.id}">Excluir</button>
+      </div>
+    </div>`).join("");
+}
+$("gridListas").addEventListener("click", e => {
+  const b = e.target.closest("button"); if(!b) return;
+  const id = b.dataset.abrir || b.dataset.duplicar || b.dataset.excluir;
+  const l = listas.find(x => x.id===id); if(!l) return;
+  if(b.dataset.abrir){
+    if(atual.itens.length && atual.id!==l.id && !confirm("Abrir esta lista? A lista em edição será substituída (se não estiver salva, os itens serão perdidos).")) return;
+    atual = JSON.parse(JSON.stringify(l)); sairEdicao(); salvarRascunho(); renderLista(); mostrarAba("lista");
+    toast(`“${l.nome}” aberta para edição`);
+  }
+  if(b.dataset.duplicar){
+    const c = JSON.parse(JSON.stringify(l));
+    c.id = uid(); c.nome = (l.nome||"Lista") + " (cópia)"; c.data = new Date().toISOString();
+    c.itens.forEach(i => i.id = uid());
+    listas.unshift(c); gravar(K_LISTAS, listas); renderSalvas(); atualizarContador(); toast("Lista duplicada");
+  }
+  if(b.dataset.excluir){
+    if(!confirm(`Excluir a lista “${l.nome}”? Essa ação não pode ser desfeita.`)) return;
+    listas = listas.filter(x => x.id!==id); gravar(K_LISTAS, listas);
+    if(atual.id===id){ atual.id=null; salvarRascunho(); renderLista(); }
+    renderSalvas(); atualizarContador(); toast("Lista excluída");
+  }
+});
+
+/* ===== comparar ===== */
+function renderComparar(){
+  const ok = listas.length >= 2;
+  $("compAviso").classList.toggle("oculto", ok);
+  $("compArea").classList.toggle("oculto", !ok);
+  if(!ok) return;
+  const opts = listas.map(l => `<option value="${l.id}">${esc(l.nome||"Sem nome")} · ${fmt(totalDe(l))}</option>`).join("");
+  const a = $("selA").value, b = $("selB").value;
+  $("selA").innerHTML = opts; $("selB").innerHTML = opts;
+  $("selA").value = listas.some(l=>l.id===a) ? a : listas[0].id;
+  $("selB").value = listas.some(l=>l.id===b) && b!==$("selA").value ? b : (listas.find(l=>l.id!==$("selA").value)).id;
+  calcularComparacao();
+}
+$("selA").addEventListener("change", calcularComparacao);
+$("selB").addEventListener("change", calcularComparacao);
+
+function calcularComparacao(){
+  const A = listas.find(l => l.id===$("selA").value), B = listas.find(l => l.id===$("selB").value);
+  const out = $("compResultado");
+  if(!A || !B) return;
+  if(A.id===B.id){ out.innerHTML = `<p class="msg-erro">Escolha duas listas diferentes.</p>`; return; }
+  const tA = totalDe(A), tB = totalDe(B);
+  const menor = Math.min(tA,tB), dif = Math.abs(tA-tB);
+  const pct = menor > 0 ? (dif/menor)*100 : null;
+  const mediaDuas = (tA+tB)/2;
+  const mediaTodas = listas.map(totalDe).reduce((x,y)=>x+y,0)/listas.length;
+  const igual = tA===tB;
+  const card = (L,t,barata) => `
+    <div class="lc ${barata?"barata":""}">${barata?'<span class="tag">Mais barata</span>':""}
+      <div class="n">${esc(L.nome||"Sem nome")}</div>
+      <div class="t">${fmt(t)}</div>
+      <div class="m">${plural(L.itens.length,"item","itens")} · ${dataBR(L.data)}</div>
+    </div>`;
+
+  // itens em comum (mesmo nome, ignorando maiúsculas e acentos)
+  const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+  const mapB = new Map(B.itens.map(i => [norm(i.alimento), i]));
+  const comuns = A.itens.filter(i => mapB.has(norm(i.alimento))).map(i => [i, mapB.get(norm(i.alimento))]);
+  const tabela = comuns.length ? `
+    <h3 style="margin:18px 0 0;font-size:.95rem">Preço unitário dos itens em comum</h3>
+    <div class="tabela-scroll"><table>
+      <thead><tr><th>Alimento</th><th>A</th><th>B</th><th>Diferença</th></tr></thead>
+      <tbody>${comuns.map(([x,y]) => {
+        const d = Math.abs(x.precoUnitario - y.precoUnitario);
+        return `<tr><td>${esc(x.alimento)}</td>
+          <td class="${x.precoUnitario<y.precoUnitario?"mais-barato":""}">${fmt(x.precoUnitario)}</td>
+          <td class="${y.precoUnitario<x.precoUnitario?"mais-barato":""}">${fmt(y.precoUnitario)}</td>
+          <td>${d?fmt(d):"igual"}</td></tr>`;}).join("")}</tbody>
+    </table></div>` : `<p style="color:var(--cinza-500);font-size:.85rem;margin-top:14px">Nenhum item com o mesmo nome nas duas listas.</p>`;
+
+  out.innerHTML = `
+    <div class="lado">${card(A,tA,!igual && tA<tB)}${card(B,tB,!igual && tB<tA)}</div>
+    <div class="diff">
+      <div class="kpi"><small>Diferença</small><b>${igual?"Iguais":fmt(dif)}</b>${pct!==null && !igual?`<small>${pct.toLocaleString("pt-BR",{maximumFractionDigits:1})}% a mais que a mais barata</small>`:""}</div>
+      <div class="kpi"><small>Média entre as duas</small><b>${fmt(mediaDuas)}</b></div>
+      <div class="kpi"><small>Média de todas (${listas.length})</small><b>${fmt(mediaTodas)}</b></div>
+    </div>
+    ${tabela}`;
+}
+
+/* ===== utilidades ===== */
+let tId;
+function toast(t){ const el=$("toast"); el.textContent=t; el.classList.add("on"); clearTimeout(tId); tId=setTimeout(()=>el.classList.remove("on"),2200); }
+
+renderLista(); atualizarContador();
+</script>
+</body>
+</html>
